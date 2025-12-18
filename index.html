@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DSS Taekwondo</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:linear-gradient(90deg,#b71c1c,#111,#0d47a1);color:white;}
+.main{display:flex;justify-content:center;align-items:center;height:100vh;position:relative}
+.scoreboard{display:flex;width:90%;max-width:900px;justify-content:space-between;align-items:center;position:relative}
+.player{flex:1;text-align:center;padding:10px;position:relative;display:flex;flex-direction:column;align-items:center}
+.red{background:rgba(183,28,28,.85)}
+.blue{background:rgba(13,71,161,.85)}
+.score{font-size:42px;font-weight:bold;margin:0;line-height:1;display:flex;align-items:center;justify-content:center;width:100%}
+.gj{color:gold;font-size:13px;margin-top:4px}
+.controlWrapper{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:30}
+#roundText{margin-bottom:6px;font-size:18px;text-align:center;}
+.timer{font-size:26px;background:black;padding:4px 10px;border-radius:10px;border:2px solid white;margin-bottom:6px;}
+.buttonWrapper{display:flex;gap:10px;margin-top:6px;}
+.buttonWrapper button{padding:6px 12px;font-size:14px;border:none;border-radius:6px;cursor:pointer;}
+.historyBox{position:absolute;bottom:-140px;left:50%;transform:translateX(-50%);width:90%;max-width:700px;background:rgba(0,0,0,.7);border-radius:12px;padding:8px;font-size:13px;}
+.historyTable{width:100%;border-collapse:collapse;}
+.historyTable th, .historyTable td{border:1px solid rgba(255,255,255,.3);padding:4px;text-align:center;}
+</style>
+</head>
+<body>
+
+<div class="main">
+<div class="scoreboard">
+<div class="player red">
+  <h3>CHUNG</h3>
+  <div class="score" id="redScore">0</div>
+  <div class="gj">GJ: <span id="gjRed">0</span></div>
+</div>
+
+<div class="player blue">
+  <h3>HONG</h3>
+  <div class="score" id="blueScore">0</div>
+  <div class="gj">GJ: <span id="gjBlue">0</span></div>
+</div>
+
+<div class="controlWrapper">
+  <div id="roundText">ROUND 1</div>
+  <div class="timer" id="timer">03:00</div>
+  <div class="buttonWrapper">
+    <button onclick="togglePause()">Pause</button>
+    <button onclick="restartMatch()">Restart</button>
+  </div>
+</div>
+
+<div class="historyBox">
+  <table class="historyTable">
+    <thead>
+      <tr>
+        <th>Round</th><th>Chung</th><th>Hong</th><th>Keterangan</th>
+      </tr>
+    </thead>
+    <tbody id="historyBody"></tbody>
+  </table>
+</div>
+
+</div>
+</div>
+
+<script>
+// Variabel utama
+let redScore=0, blueScore=0;
+let round=1, maxRound=3;
+let time=180;
+let running=true;
+const GAP_POINT=60;
+
+const redScoreEl=document.getElementById("redScore");
+const blueScoreEl=document.getElementById("blueScore");
+const timerEl=document.getElementById("timer");
+const historyBody=document.getElementById("historyBody");
+
+// Web Audio API untuk beep
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep(){
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.type='square';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.1);
+}
+
+// Fungsi pause/resume
+function togglePause(){
+  running=!running;
+}
+
+// Fungsi restart
+function restartMatch(){
+  if(confirm("Apakah yakin ingin restart pertandingan?")){
+    redScore=blueScore=0;
+    redScoreEl.innerText=blueScoreEl.innerText=0;
+    round=1;
+    document.getElementById("roundText").innerText="ROUND 1";
+    time=180; timerEl.innerText="03:00";
+    running=true;
+    historyBody.innerHTML="";
+  }
+}
+
+// Fungsi end round dan lanjut round
+function endRound(reason){
+  running=false;
+  let winner = redScore>blueScore?"CHUNG":"HONG";
+  historyBody.innerHTML+=`<tr><td>${round}</td><td>${redScore}</td><td>${blueScore}</td><td>${reason}</td></tr>`;
+  if(round>=maxRound){
+    alert("PERTANDINGAN SELESAI\nPemenang Akhir: "+winner);
+    return;
+  }
+  round++;
+  document.getElementById("roundText").innerText="ROUND "+round;
+  redScore=blueScore=0;
+  redScoreEl.innerText=blueScoreEl.innerText=0;
+  time=180; timerEl.innerText="03:00";
+  running=true;
+}
+
+// Accelerometer deteksi tendangan telak (hanya tendangan, guncangan diabaikan)
+const KICK_THRESHOLD = 18; // threshold tinggi untuk menghindari guncangan ringan
+let lastMagnitude=0;
+let lastTime=0;
+
+if(window.DeviceMotionEvent){
+  window.addEventListener('devicemotion', function(event){
+    if(!running) return;
+    let acc = event.accelerationIncludingGravity;
+    let magnitude = Math.sqrt(acc.x*acc.x + acc.y*acc.y + acc.z*acc.z);
+    let now = Date.now();
+    // hanya lonjakan cepat -> tendangan telak
+    if(magnitude - lastMagnitude > KICK_THRESHOLD && now - lastTime > 250){
+      lastTime = now;
+      lastMagnitude = magnitude;
+      // Masuk poin otomatis
+      redScore+=2; redScoreEl.innerText=redScore;
+      playBeep();
+      // cek gap point
+      if(Math.abs(redScore-blueScore)>=GAP_POINT) endRound("Gap "+GAP_POINT);
+    }
+    lastMagnitude = magnitude;
+  });
+}
+
+// Timer
+setInterval(()=>{
+  if(!running) return;
+  time--;
+  timerEl.innerText=String(Math.floor(time/60)).padStart(2,'0')+":"+String(time%60).padStart(2,'0');
+  if(time<=0) endRound("Time");
+},1000);
+</script>
+</body>
+</html>
